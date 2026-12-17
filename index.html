@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no">
+    <title>แอพจัดการไข่ไหม</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <style>
+        body { font-family: 'Sarabun', sans-serif; margin: 0; background-color: #f4f7f6; color: #333; font-size: 18px; }
+        .header { background-color: #2c3e50; color: white; padding: 20px; text-align: center; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .header h1 { margin: 0; font-size: 1.8em; font-weight: 700; }
+        .card { background-color: white; margin: 10px; padding: 10px; border-radius: 12px; box-shadow: 0 2px 5px rgba(0,0,0,0.08); }
+        .input-group { margin-bottom: 20px; }
+        .input-group label { display: block; margin-bottom: 8px; font-weight: 700; font-size: 1.1em; }
+        .input-group select, .input-group input[type="text"] { width: 100%; padding: 15px; border-radius: 8px; border: 1px solid #ccc; box-sizing: border-box; font-family: 'Sarabun', sans-serif; font-size: 1.1em; }
+        .btn { display: block; width: 100%; padding: 18px; border: none; border-radius: 8px; color: white; font-size: 1.2em; font-weight: 700; cursor: pointer; text-align: center; margin-top: 15px; font-family: 'Sarabun', sans-serif; transition: background-color 0.3s, opacity 0.3s; }
+        .btn:disabled { background-color: #bdc3c7; cursor: not-allowed; opacity: 0.7; }
+        .btn-primary { background-color: #3498db; }
+        .btn-success { background-color: #2ecc71; }
+        .scan-result-box { margin-top: 15px; padding: 15px; background-color: #eafaf1; border: 1px solid #2ecc71; color: #27ae60; border-radius: 8px; text-align: center; font-weight: bold; font-size: 1.1em; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 1.05em; }
+        th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
+        th { background-color: #ecf0f1; font-weight: 700; text-align: center;}
+        .plan-col, .actual-col { width: 35%; }
+        /* ช่องกรอกจำนวนชุดขนาดใหญ่ */
+        .set-count-input { width: 100%; box-sizing: border-box; padding: 16px 18px; font-size: 1.2em; border: 1px solid #bbb; border-radius: 8px; }
+        #silkworm-info-table th:nth-child(2),
+        #silkworm-info-table td:nth-child(2) { width: 60%; }
+        #scanner-preview { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.8); z-index: 1000; display: none; justify-content: center; align-items: center; flex-direction: column; }
+        #qr-reader { width: 90vw; max-width: 500px; }
+        #scanner-preview .cancel-scan-button { background-color: #e74c3c; color: white; padding: 12px 25px; border: none; border-radius: 8px; font-size: 1.1em; cursor: pointer; margin-top: 20px; font-family: 'Sarabun', sans-serif; }
+        .loading-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(255, 255, 255, 0.8); z-index: 9999; display: flex; justify-content: center; align-items: center; font-size: 1.5em; }
+    </style>
+</head>
+<body>
+
+    <div id="loading" class="loading-overlay" style="display: none;"><p>กำลังโหลด...</p></div>
+
+    <div class="header"><h1>แอพจัดการไข่ไหม</h1></div>
+
+    <div class="card">
+        <div class="input-group">
+            <label for="recorder">ผู้บันทึก :</label>
+            <select id="recorder" required><option value="">-- เลือกผู้บันทึก --</option></select>
+        </div>
+    </div>
+
+    <div class="card">
+        <button id="scan-silkworm-btn" class="btn btn-primary" onclick="startScan('silkworm')">สแกนไข่ไหม</button>
+        <div id="data-display" style="display: none;">
+            <table id="silkworm-info-table">
+                <thead>
+                    <tr>
+                        <th>สายพันธุ์</th>
+                        <th>จำนวนชุด</th>
+                    </tr>
+                </thead>
+                <tbody id="silkworm-list-body"></tbody>
+            </table>
+
+            <table id="temperature-table">
+                <thead>
+                    <tr>
+                        <th>อุณหภูมิ</th>
+                        <th class="plan-col">แผน</th>
+                        <th class="actual-col">เกิดจริง</th>
+                    </tr>
+                </thead>
+                <tbody id="temperature-body"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <button id="scan-room-btn" class="btn btn-primary" onclick="startScan('room')" disabled>สแกนปลายทาง</button>
+        <div id="room-scan-result" class="scan-result-box" style="display: none;"></div>
+        <!-- วัตถุประสงค์การเบิก: แสดงเมื่อสแกนห้อง เบิก/เบิกออก -->
+        <div id="withdraw-purpose-container" class="input-group" style="display: none; margin-top: 10px;">
+            <label for="withdraw-purpose">วัตถุประสงค์การเบิก :</label>
+            <div id="withdraw-purpose-options" style="display:flex; gap:12px; flex-wrap:wrap;">
+                <label><input type="radio" name="withdraw-purpose" value="เบิกให้ RS"> เบิกให้ RS</label>
+                <label><input type="radio" name="withdraw-purpose" value="เบิกทำลาย"> เบิกทำลาย</label>
+                <label><input type="radio" name="withdraw-purpose" value="อื่นๆ"> อื่นๆ ให้พิมพ์</label>
+            </div>
+            <input type="text" id="withdraw-purpose-other" placeholder="กรอกวัตถุประสงค์อื่นๆ" style="display:none; margin-top:8px;" />
+        </div>
+    </div>
+
+    <div class="card"><button id="save-data-btn" class="btn btn-success" onclick="saveData()" disabled>บันทึกข้อมูล</button></div>
+
+    <div id="scanner-preview">
+        <div id="qr-reader"></div>
+        <button class="cancel-scan-button" onclick="cancelScanner()">ยกเลิก</button>
+    </div>
+
+<script>
+    const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbzehFPinC98q0YRe7IWMHIRIWQ5rJUCTRN4ezTTKoVyBurEafsiHEdIq-9_qtphT5IKfQ/exec";
+
+    // ลำดับเดียวกับ actualDates ที่ฝั่ง GAS ส่งมา
+    const TEMPS_FULL = ['25', '24', '22.5', '20', '17.5', '15', '10', '5', '2.5', '1', 'กก-Treat.', 'Stock', 'เบิกออก'];
+    // ลำดับการย้ายห้อง
+    const TEMPS_FLOW = ['25', '24', '22.5', '20', '17.5', '15', '10', '5', '2.5', '1', 'เบิกออก'];
+
+    let scannedItems = [];      // รองรับสแกนหลายรายการ
+    let canonicalPlan11 = null; // แผน 11 ค่า (25..1, หมดอายุ) ที่ต้องเหมือนกันทุกตัว
+    let activeItem = null;      // รายการล่าสุด/ที่ใช้งาน
+    let selectedRoomCode = '';  // ปลายทางที่สแกนผ่านแล้ว
+
+    const $ = (id) => document.getElementById(id);
+    function showLoading() { $('loading').style.display = 'flex'; }
+    function hideLoading() { $('loading').style.display = 'none'; }
+
+    // แปลง 'd/M/yyyy' เป็น Date
+    function parseDate(str) {
+        if (!str) return null;
+        const [d, m, y] = String(str).split('/');
+        return new Date(+y, m - 1, +d);
+    }
+    function todayMidnight() {
+        const t = new Date();
+        t.setHours(0, 0, 0, 0);
+        return t;
+    }
+
+    // --- ระบบ API ---
+    async function callApi(action, payload = {}) {
+        let response = await fetch(GAS_WEBAPP_URL, {
+            method: 'POST',
+            body: JSON.stringify({ action: action, ...payload }),
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' }
+        });
+        let data = await response.json();
+        if (!data.success) throw new Error(data.message || 'เกิดข้อผิดพลาด');
+        return data;
+    }
+
+    // --- โหลดรายชื่อผู้บันทึก ---
+    document.addEventListener('DOMContentLoaded', async () => {
+        $('withdraw-purpose-container').addEventListener('change', (e) => {
+            if (e.target.name !== 'withdraw-purpose') return;
+            const otherInput = $('withdraw-purpose-other');
+            if (e.target.value === 'อื่นๆ') {
+                otherInput.style.display = 'block';
+            } else {
+                otherInput.value = '';
+                otherInput.style.display = 'none';
+            }
+        });
+
+        showLoading();
+        try {
+            const res = await callApi('getDropdownData');
+            const select = $('recorder');
+            (res.data || []).forEach(name => select.add(new Option(name, name)));
+        } catch (err) {
+            Swal.fire('เกิดข้อผิดพลาด', 'ไม่สามารถโหลดรายชื่อผู้บันทึกได้: ' + err.message, 'error');
+        } finally {
+            hideLoading();
+        }
+    });
+
+    // --- ระบบ Scanner (หน้าต่างกล้องเต็มจอ) ---
+    let html5QrCode = null, isScanning = false;
+
+    function startScan(type) {
+        if (isScanning) return;
+        if (type === 'room' && !canScanRoom()) return;
+
+        $('scanner-preview').style.display = 'flex';
+        isScanning = true;
+        if (!html5QrCode) html5QrCode = new Html5Qrcode("qr-reader");
+
+        html5QrCode.start(
+            { facingMode: "environment" }, { fps: 10, qrbox: { width: 250, height: 250 } },
+            (text) => {
+                if (!isScanning) return;
+                cancelScanner().then(() => {  // สแกนติดปุ๊บ ปิดกล้องให้ทันที
+                    if (type === 'silkworm') handleSilkwormScan(text);
+                    else handleRoomScan(text);
+                });
+            },
+            (err) => {} // ข้าม Error ตอนหามุมกล้อง
+        ).catch(() => {
+            isScanning = false;
+            $('scanner-preview').style.display = 'none';
+            Swal.fire('เกิดข้อผิดพลาด', 'ไม่สามารถเข้าถึงกล้องได้', 'error');
+        });
+    }
+
+    function cancelScanner() {
+        const wasScanning = isScanning;
+        isScanning = false;
+        const stopped = (wasScanning && html5QrCode && html5QrCode.isScanning)
+            ? html5QrCode.stop().catch(() => {})
+            : Promise.resolve();
+        return stopped.then(() => { $('scanner-preview').style.display = 'none'; });
+    }
+
+    // ตรวจจำนวนชุดของรายการล่าสุดก่อนเปิดกล้องสแกนปลายทาง
+    function canScanRoom() {
+        if (!activeItem) {
+            Swal.fire('ข้อมูลไม่ครบ', 'กรุณาสแกนไข่ไหมอย่างน้อย 1 รายการก่อน', 'warning');
+            return false;
+        }
+        const userSetCount = activeItem.userSetCount;
+        if (!userSetCount) {
+            Swal.fire('ข้อมูลไม่ครบ', 'กรุณากรอกจำนวนชุดของรายการล่าสุดก่อน', 'warning');
+            return false;
+        }
+        if (parseInt(userSetCount, 10) !== Number(activeItem.setCount)) {
+            Swal.fire({ title: 'ข้อมูลไม่ถูกต้อง', text: 'จำนวนชุดไม่ตรงกับฐานข้อมูล', icon: 'error', confirmButtonText: 'รับทราบ' });
+            return false;
+        }
+        return true;
+    }
+
+    // --- ผลการสแกนไข่ไหม ---
+    async function handleSilkwormScan(qrCode) {
+        showLoading();
+        let data;
+        try {
+            data = (await callApi('getDataForScannedQRCode', { qrCode: qrCode })).data;
+        } catch (err) {
+            hideLoading();
+            Swal.fire('เกิดข้อผิดพลาด', 'ไม่สามารถดึงข้อมูลไข่ไหมได้: ' + err.message, 'error');
+            return;
+        }
+        hideLoading();
+
+        $('scan-room-btn').disabled = true;
+        $('save-data-btn').disabled = true;
+        setRoomResult('');
+        resetWithdrawPurpose();
+
+        if (!data || !data.breed) {
+            Swal.fire('ไม่พบข้อมูล', 'ไม่พบข้อมูลไข่ไหมสำหรับ QR Code นี้', 'warning');
+            if (scannedItems.length === 0) $('data-display').style.display = 'none';
+            return;
+        }
+        data.qrCode = qrCode;
+
+        // เตรียมแผน 11 ค่า (25..1, หมดอายุ) และตรวจว่าตรงกันทุกรายการ
+        const plan11 = (data.planDates || []).slice(0, 10).concat([data.expiryDate || '']);
+        if (!canonicalPlan11) {
+            canonicalPlan11 = plan11;
+        } else if (!canonicalPlan11.every((v, i) => (v || '') === (plan11[i] || ''))) {
+            Swal.fire({ title: 'ข้อมูลแผนไม่ตรงกัน', icon: 'error', confirmButtonText: 'รับทราบ' });
+            return;
+        }
+
+        // ป้องกันการสแกนซ้ำ (อัปเดตข้อมูลล่าสุด แต่คงจำนวนชุดที่กรอกไว้)
+        const existing = scannedItems.find(it => it.qrCode === qrCode);
+        if (existing) {
+            Object.assign(existing, data);
+            activeItem = existing;
+        } else {
+            scannedItems.push(data);
+            activeItem = data;
+        }
+
+        renderSilkwormList();
+        renderPlanTable(canonicalPlan11, activeItem);
+
+        const nextIndex = (activeItem.actualDates || []).findIndex(date => !date);
+        if (nextIndex !== -1 && nextIndex < 10) {
+            const nextPlanDate = parseDate(activeItem.planDates[nextIndex]);
+            if (nextPlanDate && nextPlanDate > todayMidnight()) {
+                Swal.fire({ title: 'ยังไม่ถึงวันย้าย', icon: 'info', confirmButtonText: 'ปิด' });
+                return;
+            }
+        }
+
+        $('scan-room-btn').disabled = false;
+        if (existing) {
+            Swal.fire({ title: 'สแกนซ้ำ', text: 'รายการนี้ถูกเพิ่มไว้แล้ว', icon: 'info' });
+        } else {
+            Swal.fire({ title: 'สแกนสำเร็จ', text: `สายพันธุ์: ${data.breed}. กรอกจำนวนชุดในตาราง แล้วสแกนปลายทางต่อไป`, icon: 'success' });
+        }
+    }
+
+    // --- ผลการสแกนปลายทาง ---
+    function handleRoomScan(decodedText) {
+        const rawCode = normalizeRoomCode(decodedText);
+        const roomCode = (rawCode === 'เบิก') ? 'เบิกออก' : rawCode; // รองรับการสแกนคำว่า เบิก
+
+        if (!activeItem) {
+            Swal.fire('ข้อผิดพลาด', 'กรุณาสแกนไข่ไหมก่อนสแกนปลายทาง', 'error');
+            return;
+        }
+
+        const validTemperatures = getValidTemperatures(activeItem);
+
+        if (validTemperatures.includes(roomCode)) {
+            const displayText = /^\d+(?:\.\d+)?$/.test(roomCode) ? `${roomCode} ℃` : roomCode;
+            setRoomResult(roomCode, displayText);
+            $('save-data-btn').disabled = false;
+            if (roomCode === 'เบิกออก') {
+                $('withdraw-purpose-container').style.display = 'block';
+            } else {
+                resetWithdrawPurpose();
+            }
+            Swal.fire('สแกนปลายทางสำเร็จ', `ห้อง: ${displayText}`, 'success');
+        } else {
+            setRoomResult('');
+            $('save-data-btn').disabled = true;
+            resetWithdrawPurpose();
+            Swal.fire({
+                title: 'ห้องไม่ตรงตามแผน',
+                text: validTemperatures.length > 0 ? `ห้องที่ถูกต้องคือ: ${validTemperatures.join(', ')}` : 'ไม่มีแผนงานที่ต้องทำสำหรับไข่ไหมชุดนี้',
+                icon: 'error',
+                confirmButtonText: 'ปิด'
+            });
+        }
+    }
+
+    function setRoomResult(code, displayText = '') {
+        selectedRoomCode = code;
+        const box = $('room-scan-result');
+        box.textContent = code ? displayText : '';
+        box.style.display = code ? 'block' : 'none';
+    }
+
+    function resetWithdrawPurpose() {
+        $('withdraw-purpose-container').style.display = 'none';
+        document.querySelectorAll('input[name="withdraw-purpose"]').forEach(el => el.checked = false);
+        $('withdraw-purpose-other').value = '';
+        $('withdraw-purpose-other').style.display = 'none';
+    }
+
+    // แปลงรหัสห้องที่สแกน (เช่น "2.5 ℃" -> "2.5")
+    function normalizeRoomCode(raw) {
+        if (!raw && raw !== 0) return '';
+        let s = String(raw).trim();
+        const th = '๐๑๒๓๔๕๖๗๘๙';
+        s = s.replace(/[๐-๙]/g, ch => String(th.indexOf(ch))); // เลขไทย -> อารบิก
+        s = s.replace(/,/g, '.');                               // จุลภาค -> จุด
+        s = s.replace(/℃\s*$/i, '');                            // ตัดหน่วย ℃
+        s = s.replace(/\s*[°º˚]?\s*[Cc]\s*$/i, '');             // ตัดหน่วย °C / C
+        s = s.replace(/\s*[°º˚]\s*$/i, '');                     // ตัดสัญลักษณ์องศาที่ค้าง
+        s = s.replace(/\s+/g, ' ').trim();
+        if (/^[0-9 .]+$/.test(s)) s = s.replace(/\s+/g, '');    // "2 5" -> "25"
+        return s;
+    }
+
+    // ห้องที่สแกนได้ ณ วันนี้
+    function getValidTemperatures(data) {
+        if (!data) return [];
+        const today = todayMidnight();
+        const validTasks = [];
+
+        const firstEmptyIndex = data.actualDates.slice(0, 10).findIndex(date => !date);
+        if (firstEmptyIndex !== -1) {
+            for (let i = firstEmptyIndex; i < 10; i++) {
+                const planDate = parseDate(data.planDates[i]);
+                if (planDate && planDate <= today) validTasks.push(TEMPS_FLOW[i]);
+            }
+        }
+
+        // ถึงวันครบกำหนดของ 2.5℃/1℃ (AB) ให้สแกน "เบิกออก" ได้เสมอ
+        const dueDate = parseDate(data.twoFiveOneDueDate);
+        if (dueDate && today >= dueDate) validTasks.push('เบิกออก');
+
+        return [...new Set(validTasks)];
+    }
+
+    // --- ตาราง ---
+    function renderSilkwormList() {
+        const tbody = $('silkworm-list-body');
+        tbody.innerHTML = '';
+        scannedItems.forEach(item => {
+            const tr = document.createElement('tr');
+            const tdBreed = document.createElement('td');
+            tdBreed.textContent = item.breed;
+            const tdCount = document.createElement('td');
+            const input = document.createElement('input');
+            input.type = 'number';
+            input.className = 'set-count-input';
+            input.min = '0';
+            input.inputMode = 'numeric';
+            input.placeholder = 'กรอกจำนวนชุด';
+            input.value = item.userSetCount || '';
+            input.addEventListener('input', () => { item.userSetCount = input.value; });
+            input.addEventListener('blur', () => {
+                if (!input.value) return;
+                const baseCount = parseInt(item.setCount, 10);
+                const userCount = parseInt(input.value, 10);
+                if (!isNaN(baseCount) && !isNaN(userCount) && userCount !== baseCount) {
+                    Swal.fire({ title: 'ข้อมูลไม่ถูกต้อง', text: 'จำนวนชุดไม่ตรงกับฐานข้อมูล', icon: 'error', confirmButtonText: 'รับทราบ' });
+                }
+            });
+            tdCount.appendChild(input);
+            tr.append(tdBreed, tdCount);
+            tbody.appendChild(tr);
+        });
+        $('data-display').style.display = scannedItems.length > 0 ? 'block' : 'none';
+    }
+
+    function renderPlanTable(plan11, dataForActual) {
+        const tbody = $('temperature-body');
+        const today = new Date();
+        const todayStr = `${today.getDate()}/${today.getMonth() + 1}/${today.getFullYear()}`;
+        const actualDates = dataForActual.actualDates || [];
+        tbody.innerHTML = '';
+
+        const entries = TEMPS_FLOW.slice(0, 10).map((t, i) => ({ label: `${t} ℃`, key: t, planIndex: i }));
+        entries.push({ label: 'หมดอายุ', key: 'เบิกออก', planIndex: 10 });
+
+        entries.forEach(({ label, key, planIndex }) => {
+            const planDateStr = plan11[planIndex] || '';
+            const actualDateStr = actualDates[TEMPS_FULL.indexOf(key)] || '';
+            const actualDisplay = (planIndex === 10 && actualDateStr) ? `เบิก ${actualDateStr}` : actualDateStr;
+
+            const tr = document.createElement('tr');
+            if (planDateStr === todayStr) tr.style.backgroundColor = '#ADFF2F';
+
+            const tdLabel = document.createElement('td');
+            tdLabel.textContent = label;
+            const tdPlan = document.createElement('td');
+            tdPlan.className = 'plan-col';
+            tdPlan.textContent = planDateStr;
+            const tdActual = document.createElement('td');
+            tdActual.className = 'actual-col';
+            tdActual.textContent = actualDisplay;
+
+            // เกิดจริงช้ากว่าแผน = ตัวแดง
+            if (planDateStr && actualDateStr && parseDate(actualDateStr) > parseDate(planDateStr)) {
+                tdActual.style.color = 'red';
+                tdActual.style.fontWeight = 'bold';
+            }
+
+            tr.append(tdLabel, tdPlan, tdActual);
+            tbody.appendChild(tr);
+        });
+    }
+
+    // --- บันทึกข้อมูล ---
+    function buildPayload(item, setCountNumber, recorder, roomCode, withdrawPurpose) {
+        const currentIndex = TEMPS_FLOW.indexOf(roomCode);
+        const planDates = item.planDates || [];
+        const plannedEntryDate = (currentIndex >= 0 && currentIndex <= 9) ? (planDates[currentIndex] || '') : '';
+        const oneDegCount = Number(item.oneDegreeCount || 0);
+        const expiryDate = item.expiryDate || '';
+        let nextPlanDate = '', nextTemperature = '', previousRoom = '';
+
+        if (currentIndex > 0) previousRoom = TEMPS_FLOW[currentIndex - 1];
+
+        if (roomCode === '2.5') {
+            if (oneDegCount <= 0) {
+                nextPlanDate = expiryDate;
+                nextTemperature = 'หมดอายุ';
+            } else {
+                nextPlanDate = planDates[currentIndex + 1] || '';
+                nextTemperature = TEMPS_FLOW[currentIndex + 1] || '';
+            }
+        } else if (roomCode === '1') {
+            if (oneDegCount > 0) {
+                nextPlanDate = expiryDate;
+                nextTemperature = 'หมดอายุ';
+            } else {
+                nextPlanDate = item.oneDegreeDueDate || '';
+                nextTemperature = 'กก-Treat./Stock';
+            }
+        } else if (roomCode === 'เบิกออก') {
+            previousRoom = (oneDegCount <= 0) ? '2.5' : '1';
+        } else if (currentIndex < TEMPS_FLOW.indexOf('1')) {
+            nextPlanDate = planDates[currentIndex + 1] || '';
+            nextTemperature = TEMPS_FLOW[currentIndex + 1] || '';
+        }
+
+        return {
+            recorder: recorder,
+            silkwormQRCode: item.qrCode,
+            roomCode: roomCode,
+            setCount: setCountNumber,
+            nextPlanDate: nextPlanDate,
+            nextTemperature: nextTemperature,
+            plannedEntryDate: plannedEntryDate,
+            previousRoom: previousRoom,
+            withdrawPurpose: withdrawPurpose
+        };
+    }
+
+    async function saveData() {
+        const recorder = $('recorder').value;
+        const roomCode = selectedRoomCode;
+
+        if (!recorder || scannedItems.length === 0 || !roomCode) {
+            Swal.fire('ข้อมูลไม่ครบ', 'กรุณากรอกข้อมูลให้ครบทุกส่วน (ผู้บันทึก, สแกนไข่ไหมอย่างน้อย 1 รายการ, สแกนปลายทาง)', 'warning');
+            return;
+        }
+
+        // วัตถุประสงค์การเบิก (ใช้ร่วมกันทุกแถว หากเป็นเบิกออก)
+        let withdrawPurpose = '';
+        if (roomCode === 'เบิกออก') {
+            const selected = document.querySelector('input[name="withdraw-purpose"]:checked');
+            if (!selected) {
+                Swal.fire('ข้อมูลไม่ครบ', 'กรุณาเลือกวัตถุประสงค์การเบิก', 'warning');
+                return;
+            }
+            if (selected.value === 'อื่นๆ') {
+                withdrawPurpose = $('withdraw-purpose-other').value.trim();
+                if (!withdrawPurpose) {
+                    Swal.fire('ข้อมูลไม่ครบ', 'กรุณากรอกวัตถุประสงค์อื่นๆ', 'warning');
+                    return;
+                }
+            } else {
+                withdrawPurpose = selected.value;
+            }
+        }
+
+        // เตรียมข้อมูลทุกแถว พร้อมตรวจสอบจำนวนชุด
+        const errors = [];
+        const payloads = [];
+        scannedItems.forEach(item => {
+            const val = item.userSetCount;
+            const numVal = Number(val);
+            const baseCount = Number(item.setCount);
+            if (!val || isNaN(numVal)) {
+                errors.push(`สายพันธุ์ ${item.breed}: ยังไม่ได้กรอกจำนวนชุด`);
+            } else if (numVal !== baseCount) {
+                errors.push(`สายพันธุ์ ${item.breed}: จำนวนชุด (${numVal}) ไม่ตรงกับฐานข้อมูล (${baseCount})`);
+            } else {
+                payloads.push(buildPayload(item, numVal, recorder, roomCode, withdrawPurpose));
+            }
+        });
+
+        if (errors.length > 0) {
+            Swal.fire({ title: 'ไม่สามารถบันทึกได้', html: errors.join('<br/>'), icon: 'error', confirmButtonText: 'ปิด' });
+            return;
+        }
+
+        // บันทึกทีละแถว (รายการละแถว)
+        showLoading();
+        for (let i = 0; i < payloads.length; i++) {
+            try {
+                await callApi('saveRecord', { data: payloads[i] });
+            } catch (err) {
+                hideLoading();
+                Swal.fire('เกิดข้อผิดพลาด', `บันทึกรายการที่ ${i + 1} ล้มเหลว: ${err.message}`, 'error');
+                return;
+            }
+        }
+        hideLoading();
+
+        await Swal.fire('สำเร็จ', `บันทึกข้อมูลเรียบร้อย ${payloads.length} รายการ`, 'success');
+        resetAll();
+    }
+
+    function resetAll() {
+        $('recorder').value = '';
+        scannedItems = [];
+        canonicalPlan11 = null;
+        activeItem = null;
+        setRoomResult('');
+        resetWithdrawPurpose();
+        $('silkworm-list-body').innerHTML = '';
+        $('temperature-body').innerHTML = '';
+        $('data-display').style.display = 'none';
+        $('save-data-btn').disabled = true;
+        $('scan-room-btn').disabled = true;
+    }
+</script>
+
+</body>
+</html>
